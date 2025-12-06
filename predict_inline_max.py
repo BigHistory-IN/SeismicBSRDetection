@@ -243,7 +243,7 @@ def plot_inline_with_bsr(seismic_data, prediction_map, dt, inline_number,
         seismic_cmap = 'seismic'
     
     # Create figure
-    fig, axes = plt.subplots(3, 1, figsize=(16, 12))
+    fig, axes = plt.subplots(4, 1, figsize=(16, 16))
     
     # Time axis
     time = np.arange(n_samples) * dt
@@ -279,41 +279,68 @@ def plot_inline_with_bsr(seismic_data, prediction_map, dt, inline_number,
                   extent=[0, n_traces, time[-1], time[0]])
     
     # For each crossline, find max probability and plot only if > threshold
-    max_prob_map = np.zeros_like(prediction_map)
+    crossline_positions = []
+    time_positions = []
+    prob_values = []
+    
     for trace_idx in range(n_traces):
         trace_probs = prediction_map[:, trace_idx]
         max_prob = np.max(trace_probs)
         if max_prob > threshold:
             max_idx = np.argmax(trace_probs)
-            max_prob_map[max_idx, trace_idx] = max_prob
+            crossline_positions.append(trace_idx)
+            time_positions.append(time[max_idx])
+            prob_values.append(max_prob)
     
-    # Overlay BSR detections (only max per crossline)
-    bsr_mask = max_prob_map > threshold
-    overlay = np.ma.masked_where(~bsr_mask, max_prob_map)
-    im3 = axes[2].imshow(overlay, aspect='auto', cmap='hot', alpha=0.6,
-                        vmin=threshold, vmax=1, interpolation='bilinear',
-                        extent=[0, n_traces, time[-1], time[0]])
+    # Overlay BSR detections (only max per crossline) as thick green points
+    if len(crossline_positions) > 0:
+        scatter = axes[2].scatter(crossline_positions, time_positions, 
+                                 c=prob_values, cmap='Greens', 
+                                 s=20, alpha=0.8, edgecolors='darkgreen', linewidth=1,
+                                 vmin=threshold, vmax=1, marker='o')
+        plt.colorbar(scatter, ax=axes[2], label='BSR Probability')
+    
     axes[2].set_xlabel('Crossline Number', fontsize=12)
     axes[2].set_ylabel('Two-Way Time (ms)', fontsize=12)
     axes[2].set_title(f'Seismic with BSR Detection - Max Prob per Crossline (threshold={threshold}) - Inline {inline_number}', 
                      fontsize=14, fontweight='bold')
-    plt.colorbar(im3, ax=axes[2], label='BSR Probability')
+    
+    # Plot 4: BSR detections only (no seismic background)
+    axes[3].set_facecolor('white')
+    axes[3].set_xlim(0, n_traces)
+    axes[3].set_ylim(time[-1], time[0])
+    
+    if len(crossline_positions) > 0:
+        scatter2 = axes[3].scatter(crossline_positions, time_positions, 
+                                  c=prob_values, cmap='Greens', 
+                                  s=100, alpha=0.8, edgecolors='darkgreen', linewidth=1,
+                                  vmin=threshold, vmax=1, marker='o')
+        plt.colorbar(scatter2, ax=axes[3], label='BSR Probability')
+    
+    axes[3].set_xlabel('Crossline Number', fontsize=12)
+    axes[3].set_ylabel('Two-Way Time (ms)', fontsize=12)
+    axes[3].set_title(f'BSR Detection Only - Max Prob per Crossline (threshold={threshold}) - Inline {inline_number}', 
+                     fontsize=14, fontweight='bold')
+    axes[3].grid(True, alpha=0.3)
     
     plt.tight_layout()
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
     print(f"\nResults saved to: {output_path}")
     
     # Print statistics
-    bsr_pixels = np.sum(bsr_mask)
-    total_pixels = bsr_mask.size
-    bsr_percentage = (bsr_pixels / total_pixels) * 100
+    bsr_pixels = len(crossline_positions)  # Number of crosslines with BSR detection
+    total_crosslines = n_traces
+    bsr_percentage = (bsr_pixels / total_crosslines) * 100
     
     print(f"\nBSR Detection Statistics:")
-    print(f"  Total pixels: {total_pixels}")
-    print(f"  BSR detected pixels: {bsr_pixels}")
+    print(f"  Total crosslines: {total_crosslines}")
+    print(f"  Crosslines with BSR detected: {bsr_pixels}")
     print(f"  BSR coverage: {bsr_percentage:.2f}%")
     print(f"  Max probability: {np.max(prediction_map):.3f}")
     print(f"  Mean probability: {np.mean(prediction_map):.3f}")
+    if len(prob_values) > 0:
+        print(f"  Max detected BSR probability: {np.max(prob_values):.3f}")
+        print(f"  Mean detected BSR probability: {np.mean(prob_values):.3f}")
 
 
 def main():
