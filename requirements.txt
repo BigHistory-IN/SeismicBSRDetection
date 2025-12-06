@@ -1,0 +1,9 @@
+tqdm
+matplotlib
+numpy
+pandas
+open-cv
+pickle
+tensorflow
+segyio
+xarray
