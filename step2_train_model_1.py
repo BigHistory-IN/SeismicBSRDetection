@@ -25,6 +25,7 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers, Model
 from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau, TensorBoard
+from tensorflow.keras import mixed_precision
 
 # Add parent directory to path
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -168,8 +169,8 @@ def build_seismicpatchnet_tf2(input_shape=(112, 112, 1), num_classes=2,
     # Dropout
     x = layers.Dropout(dropout_rate)(x)
     
-    # Output layer
-    outputs = layers.Dense(num_classes, activation='softmax', name='output')(x)
+    # Output layer (force float32 for output when using mixed precision)
+    outputs = layers.Dense(num_classes, activation='softmax', dtype='float32', name='output')(x)
     
     # Create model
     model = Model(inputs=inputs, outputs=outputs, name='SeismicPatchNet')
@@ -360,37 +361,58 @@ def main():
         print("Please run step1_generate_synthetic_data.py first or specify paths manually.")
         return
     
-    # Set GPU memory growth
+    # GPU and distribution strategy setup
     gpus = tf.config.list_physical_devices('GPU')
     if gpus:
         try:
             for gpu in gpus:
                 tf.config.experimental.set_memory_growth(gpu, True)
-            print(f"Found {len(gpus)} GPU(s)")
+            print(f"Found {len(gpus)} GPU(s): {[g.name for g in gpus]}")
+
+            # Use MirroredStrategy for synchronous multi-GPU training
+            try:
+                strategy = tf.distribute.MirroredStrategy()
+                print('Using MirroredStrategy with replicas:', strategy.num_replicas_in_sync)
+            except Exception as e:
+                print('Could not create MirroredStrategy, falling back to default strategy:', e)
+                strategy = tf.distribute.get_strategy()
+
+            # Enable mixed precision for faster GPU training (optional)
+            try:
+                mixed_precision.set_global_policy('mixed_float16')
+                print('Mixed precision policy set to: mixed_float16')
+            except Exception as e:
+                print('Could not set mixed precision policy:', e)
         except RuntimeError as e:
             print(e)
+            strategy = tf.distribute.get_strategy()
+    else:
+        print('No GPU found, using default strategy (CPU)')
+        strategy = tf.distribute.get_strategy()
     
     # Load data
     train_data, train_labels, test_data, test_labels = load_data(args.train_data, args.test_data)
     
-    # Build model
+    # Build model inside distribution strategy scope
+    # Build model inside distribution strategy scope
     print("\nBuilding SeismicPatchNet model...")
-    model = build_seismicpatchnet_tf2(
-        input_shape=(112, 112, 1),
-        num_classes=2,
-        dropout_rate=args.dropout_rate
-    )
+    with strategy.scope():
+        model = build_seismicpatchnet_tf2(
+            input_shape=(112, 112, 1),
+            num_classes=2,
+            dropout_rate=args.dropout_rate
+        )
     
-    # Train model
-    print("\n" + "="*70)
-    print("TRAINING SEISMICPATCHNET FOR BSR DETECTION")
-    print("="*70)
-    
-    trained_model, history = train_model(
-        model, train_data, train_labels, test_data, test_labels,
-        args.output_dir, epochs=args.epochs, batch_size=args.batch_size,
-        learning_rate=args.learning_rate
-    )
+        # Train model
+        print("\n" + "="*70)
+        print("TRAINING SEISMICPATCHNET FOR BSR DETECTION")
+        print("="*70)
+        
+        trained_model, history = train_model(
+            model, train_data, train_labels, test_data, test_labels,
+            args.output_dir, epochs=args.epochs, batch_size=args.batch_size,
+            learning_rate=args.learning_rate
+        )
     
     print("\n" + "="*70)
     print("TRAINING COMPLETE")

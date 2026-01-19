@@ -35,11 +35,11 @@ except ImportError:
 
 # Import augmentation library
 try:
-    import imgaug.augmenters as iaa
-except ImportError:
-    print("Installing imgaug...")
-    os.system("pip install imgaug")
-    import imgaug.augmenters as iaa
+    import albumentations as A
+except Exception as e:
+    print("Error importing albumentations:", e)
+    print("Please install albumentations: `pip install albumentations`")
+    sys.exit(1)
 
 
 # Helper functions (in case helper module is not available)
@@ -313,7 +313,8 @@ def make_samples(patches_list, labels_list, corrupt_guidance, num_classes=2,
         # Apply augmentations
         for aug in corrupt_guidance:
             if aug[0] >= np.random.random():
-                temp_array = aug[-1](images=np.float32(temp_array))
+                res = aug[-1](image=np.float32(temp_array))
+                temp_array = res["image"]
                 label_note += aug[1] + "; "
         
         patches_tensor[i, :] = temp_array
@@ -427,28 +428,36 @@ if __name__ == "__main__":
     
     # Augmentation for training data
     corrupt_list_train = [
-        [0.4, "Blur", iaa.GaussianBlur(np.random.uniform(low=0.05, high=2))],
-        [0.5, "Gau.Noise", iaa.AdditiveGaussianNoise(scale=0.1*np.random.uniform(low=0.05, high=0.5))],
-        [0.35, "Elas.Trans.", iaa.ElasticTransformation(alpha=(0.5, 3.5), sigma=(0.1, 2))],
-        [0.4, "Sharpen", iaa.Sharpen(alpha=(0.0, 0.5), lightness=(0.75, 1.25))],
-        [0.35, "Persp.Tras.", iaa.PerspectiveTransform(scale=(0.01, 0.1))],
-        [0.35, "Cors.Drop.", iaa.CoarseDropout(
-            p=np.random.uniform(low=0.05, high=0.2),
-            size_percent=(np.random.uniform(low=0.05, high=0.2),
-                         np.random.uniform(low=0.05, high=0.2)))]
+        [0.4, "Blur", A.GaussianBlur(blur_limit=(3, 7), sigma_limit=(0.05, 2), p=1)],
+        [0.5, "Gau.Noise", A.GaussNoise(var_limit=(0.001, 0.05), p=1)],
+        [0.35, "Elas.Trans.", A.ElasticTransform(alpha=2.0, sigma=1.0, alpha_affine=1.0, p=1)],
+        [0.4, "Sharpen", A.Sharpen(alpha=(0.05, 0.5), lightness=(0.75, 1.25), p=1)],
+        [0.35, "Persp.Tras.", A.Perspective(scale=(0.01, 0.1), p=1)],
+        [0.35, "Cors.Drop.", A.CoarseDropout(
+            max_holes=15,
+            max_height=int(patch_height*0.25),
+            max_width=int(patch_height*0.25),
+            min_holes=1,
+            min_height=int(patch_height*0.05),
+            min_width=int(patch_height*0.05),
+            p=1)]
     ]
     
     # Augmentation for test data
     corrupt_list_test = [
-        [0.5, "Blur", iaa.GaussianBlur(np.random.uniform(low=0.05, high=3))],
-        [0.5, "Gau.Noise", iaa.AdditiveGaussianNoise(scale=0.1*np.random.uniform(low=0.01, high=1.5))],
-        [0.45, "Elas.Trans.", iaa.ElasticTransformation(alpha=(0.5, 3.5), sigma=(0.01, 3))],
-        [0.5, "Sharpen", iaa.Sharpen(alpha=(0.0, 0.7), lightness=(0.7, 1.3))],
-        [0.45, "Persp.Tras.", iaa.PerspectiveTransform(scale=(0.01, 0.2))],
-        [0.4, "Cors.Drop.", iaa.CoarseDropout(
-            p=np.random.uniform(low=0.05, high=0.3),
-            size_percent=(np.random.uniform(low=0.01, high=0.3),
-                         np.random.uniform(low=0.01, high=0.3)))]
+        [0.5, "Blur", A.GaussianBlur(blur_limit=(3, 9), sigma_limit=(0.05, 3), p=1)],
+        [0.5, "Gau.Noise", A.GaussNoise(var_limit=(0.001, 0.15), p=1)],
+        [0.45, "Elas.Trans.", A.ElasticTransform(alpha=3.0, sigma=2.0, alpha_affine=1.0, p=1)],
+        [0.5, "Sharpen", A.Sharpen(alpha=(0.05, 0.7), lightness=(0.7, 1.3), p=1)],
+        [0.45, "Persp.Tras.", A.Perspective(scale=(0.01, 0.2), p=1)],
+        [0.4, "Cors.Drop.", A.CoarseDropout(
+            max_holes=20,
+            max_height=int(patch_height*0.3),
+            max_width=int(patch_height*0.3),
+            min_holes=1,
+            min_height=int(patch_height*0.05),
+            min_width=int(patch_height*0.05),
+            p=1)]
     ]
     
     # ========================================================================
