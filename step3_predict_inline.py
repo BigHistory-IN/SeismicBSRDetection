@@ -329,8 +329,8 @@ def main():
     # Auto-detect model if not specified
     if args.model_path is None:
         script_dir = os.path.dirname(os.path.abspath(__file__))
-        best_model = os.path.join(script_dir, 'trained_model', 'best_model.h5')
-        final_model = os.path.join(script_dir, 'trained_model', 'final_model.h5')
+        best_model = os.path.join(script_dir, 'architecture_search', 'best_model.h5')
+        final_model = os.path.join(script_dir, 'architecture_search', 'final_model.h5')
         
         if os.path.exists(best_model):
             args.model_path = best_model

@@ -1,9 +1,10 @@
 tqdm
 matplotlib
-numpy
+numpy<2.0
 pandas
-open-cv
-pickle
-tensorflow
+opencv-python
+tensorflow<2.11
 segyio
 xarray
+albumentations
+scikit-learn
